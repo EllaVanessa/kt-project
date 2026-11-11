@@ -19,13 +19,23 @@ results/           métriques, figures, rapports de contrôle
 report/            rapport LaTeX
 ```
 
-## Installation
+## Organisation
 
-```bash
-conda create -n kt python=3.8 -y
-conda activate kt
-pip install -r requirements.txt
-```
+- **Code** : ce dépôt GitHub.
+- **Données** : dossier Google Drive partagé `kt-project-data/` (`raw/`, `processed/`, `pykt/`, `pybkt/`, `results/`).
+- **Calcul** : Google Colab.
+
+## Travailler sur Colab (première fois)
+
+1. Accepter l'invitation GitHub au dépôt.
+2. Dans Google Drive, *Partagés avec moi* → clic droit sur `kt-project-data` →
+   **Organiser → Ajouter un raccourci → Mon Drive** (sinon Colab ne voit pas le dossier).
+3. Créer un token GitHub : *Settings → Developer settings → Personal access tokens →
+   Tokens (classic) → Generate new token (classic)*, cocher la case **repo**, durée 90 jours.
+   (Les tokens « fine-grained » ne donnent pas accès au dépôt d'un autre utilisateur.)
+4. Dans Colab, icône 🔑 (Secrets) → ajouter `GITHUB_TOKEN` avec ce token, et activer l'accès pour le notebook.
+5. Ouvrir `notebooks/00_setup_colab.ipynb` et exécuter toutes les cellules.
+   Copier ces cellules en tête de chaque notebook de travail.
 
 ## Pipeline données (lot 1)
 
