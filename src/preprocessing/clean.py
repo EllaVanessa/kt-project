@@ -1,12 +1,13 @@
 """
 Lot 1 - Nettoyage du dataset ASSISTments 2012-2013.
 
-Lit le CSV brut sans la colonne `actions`, applique les règles du cahier des
-charges (section 4.3) et écrit :
-  - data/processed/assist2012_clean.csv          (version nettoyée, analyses / EDA)
-  - data/pykt/assist2012/2012-2013-data-with-predictions-4-final.csv
+Lit le CSV brut (ou le .zip) sans la colonne `actions`, applique les règles du
+cahier des charges (section 4.3) et écrit, pour la version <tag> = all | skillbuilder
+(suffixe _sample si --nrows) :
+  - data/processed/<tag>/assist2012_clean.csv
+  - data/pykt/<tag>/assist2012/2012-2013-data-with-predictions-4-final.csv
         (même contenu, au nom de fichier attendu par le prétraitement pyKT)
-  - results/cleaning_report.json                 (statistiques à chaque étape)
+  - results/<tag>/cleaning_report.json   (statistiques à chaque étape)
 
 Usage :
   python src/preprocessing/clean.py --raw data/raw/2012-2013-data-with-predictions-4-final.csv
@@ -119,21 +120,25 @@ def main():
     df = df[counts >= MIN_INTERACTIONS]
     log_step(report, f">= {MIN_INTERACTIONS} interactions", df)
 
-    # Sorties
-    proc = os.path.join(args.out_dir, "processed")
-    pykt = os.path.join(args.out_dir, "pykt", "assist2012")
-    os.makedirs(proc, exist_ok=True)
-    os.makedirs(pykt, exist_ok=True)
-    os.makedirs("results", exist_ok=True)
+    # Sorties : un dossier par version ("all" ou "skillbuilder")
+    tag = "skillbuilder" if args.mastery_only else "all"
+    if args.nrows:
+        tag += "_sample"
+    proc = os.path.join(args.out_dir, "processed", tag)
+    pykt = os.path.join(args.out_dir, "pykt", tag, "assist2012")
+    res = os.path.join("results", tag)
+    for d in (proc, pykt, res):
+        os.makedirs(d, exist_ok=True)
 
     clean_path = os.path.join(proc, "assist2012_clean.csv")
     df.to_csv(clean_path, index=False)
     df.to_csv(os.path.join(pykt, "2012-2013-data-with-predictions-4-final.csv"), index=False)
 
     report["final_success_rate"] = float(df["correct"].mean())
-    with open("results/cleaning_report.json", "w", encoding="utf-8") as f:
+    report_path = os.path.join(res, "cleaning_report.json")
+    with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
-    print(f"\nÉcrit : {clean_path}\nRapport : results/cleaning_report.json")
+    print(f"\nVersion : {tag}\nÉcrit : {clean_path}\nRapport : {report_path}")
 
 
 if __name__ == "__main__":

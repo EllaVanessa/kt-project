@@ -11,12 +11,13 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 
+VERSION = "all"   # "all" ou "skillbuilder"
 ROOT = ".." if os.path.basename(os.getcwd()) == "notebooks" else "."
-FIG = os.path.join(ROOT, "results", "figures")
+FIG = os.path.join(ROOT, "results", VERSION, "figures")
 os.makedirs(FIG, exist_ok=True)
 sns.set_theme(style="whitegrid")
 
-df = pd.read_csv(os.path.join(ROOT, "data", "processed", "assist2012_clean.csv"),
+df = pd.read_csv(os.path.join(ROOT, "data", "processed", VERSION, "assist2012_clean.csv"),
                  parse_dates=["start_time"], low_memory=False)
 df.shape
 
@@ -35,7 +36,7 @@ overview = {
 pd.Series(overview)
 
 # %%
-with open(os.path.join(ROOT, "results", "cleaning_report.json"), encoding="utf-8") as f:
+with open(os.path.join(ROOT, "results", VERSION, "cleaning_report.json"), encoding="utf-8") as f:
     pd.DataFrame(json.load(f)["steps"])
 
 # %% [markdown]
