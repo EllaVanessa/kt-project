@@ -110,7 +110,7 @@ def main():
     df.loc[bad, "ms_first_response"] = float("nan")
 
     # 7. Ordre chronologique
-    df["start_time"] = pd.to_datetime(df["start_time"], errors="coerce")
+    df["start_time"] = pd.to_datetime(df["start_time"], errors="coerce", format="ISO8601")
     df = df.dropna(subset=["start_time"])
     df = df.sort_values(["user_id", "start_time", "problem_log_id"], kind="mergesort")
     log_step(report, "horodatage valide", df)

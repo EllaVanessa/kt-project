@@ -18,7 +18,8 @@ os.makedirs(FIG, exist_ok=True)
 sns.set_theme(style="whitegrid")
 
 df = pd.read_csv(os.path.join(ROOT, "data", "processed", VERSION, "assist2012_clean.csv"),
-                 parse_dates=["start_time"], low_memory=False)
+                 low_memory=False)
+df["start_time"] = pd.to_datetime(df["start_time"], format="ISO8601")
 df.shape
 
 # %% [markdown]
