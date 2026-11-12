@@ -6,13 +6,15 @@ soit évalué sur EXACTEMENT les mêmes étudiants et interactions, on reconstru
 les données pyBKT à partir des fichiers produits par pyKT, plutôt que de refaire
 un split séparé.
 
-Entrées (produites par `python data_preprocess.py --dataset_name=assist2012`) :
-  data/pykt/assist2012/train_valid.csv   (une ligne par étudiant, colonne `fold`)
-  data/pykt/assist2012/test.csv
+Entrées (produites par run_pykt_split.py) :
+  data/pykt/<tag>/train_valid.csv   (une ligne par étudiant, colonne `fold`)
+  data/pykt/<tag>/test.csv
 Sorties :
-  data/pybkt/train_fold{k}.csv / valid_fold{k}.csv   pour k = 0..4
-  data/pybkt/train_full.csv, data/pybkt/test.csv
-  results/alignment_check.json
+  data/pybkt/<tag>/train_fold{k}.csv / valid_fold{k}.csv   pour k = 0..4
+  data/pybkt/<tag>/train_full.csv, data/pybkt/<tag>/test.csv
+  results/<tag>/alignment_check.json
+
+Usage : python src/preprocessing/pykt_to_pybkt.py --tag all
 
 Format pyBKT : colonnes user_id, skill_name, correct, order_id.
 """
@@ -40,18 +42,20 @@ def explode(df):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pykt-dir", default="data/pykt/assist2012")
-    ap.add_argument("--out-dir", default="data/pybkt")
+    ap.add_argument("--tag", required=True, choices=["all", "skillbuilder", "all_sample"])
     args = ap.parse_args()
+    args.pykt_dir = os.path.join("data", "pykt", args.tag)
+    args.out_dir = os.path.join("data", "pybkt", args.tag)
+    res_dir = os.path.join("results", args.tag)
     os.makedirs(args.out_dir, exist_ok=True)
+    os.makedirs(res_dir, exist_ok=True)
 
     tv_path = os.path.join(args.pykt_dir, "train_valid.csv")
     te_path = os.path.join(args.pykt_dir, "test.csv")
     for p in (tv_path, te_path):
         if not os.path.exists(p):
             raise SystemExit(f"Fichier introuvable : {p}\n"
-                             "Lancer d'abord le prétraitement pyKT et vérifier les noms "
-                             "des fichiers produits dans ce dossier.")
+                             "Lancer d'abord run_pykt_split.py pour cette version.")
 
     tv = explode(pd.read_csv(tv_path))
     te = explode(pd.read_csv(te_path))
@@ -78,7 +82,7 @@ def main():
         "interactions_per_fold": {int(k): int(v) for k, v in tv["fold"].value_counts().sort_index().items()},
         "skills_in_test_not_in_train": len(set(te["skill_name"]) - set(tv["skill_name"])),
     }
-    with open("results/alignment_check.json", "w", encoding="utf-8") as f:
+    with open(os.path.join(res_dir, "alignment_check.json"), "w", encoding="utf-8") as f:
         json.dump(check, f, indent=2)
     print(json.dumps(check, indent=2))
     assert check["students_overlap_train_test"] == 0, "Fuite : étudiants présents en train ET en test"

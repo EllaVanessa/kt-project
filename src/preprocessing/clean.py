@@ -5,8 +5,6 @@ Lit le CSV brut (ou le .zip) sans la colonne `actions`, applique les règles du
 cahier des charges (section 4.3) et écrit, pour la version <tag> = all | skillbuilder
 (suffixe _sample si --nrows) :
   - data/processed/<tag>/assist2012_clean.csv
-  - data/pykt/<tag>/assist2012/2012-2013-data-with-predictions-4-final.csv
-        (même contenu, au nom de fichier attendu par le prétraitement pyKT)
   - results/<tag>/cleaning_report.json   (statistiques à chaque étape)
 
 Usage :
@@ -104,10 +102,11 @@ def main():
     df["correct"] = (df["correct"] == 1).astype("int8")
     log_step(report, "correct binarisé", df)
 
-    # 6. Temps de réponse aberrants -> NaN (on garde l'interaction)
+    # 6. Temps de réponse aberrants : colonne nettoyée séparée (analyses / XAI),
+    #    la colonne d'origine reste intacte (pyKT supprime les lignes où elle est vide)
     bad = (df["ms_first_response"] <= 0) | (df["ms_first_response"] > MAX_RESPONSE_MS)
-    report["ms_first_response_set_nan"] = int(bad.sum())
-    df.loc[bad, "ms_first_response"] = float("nan")
+    report["ms_first_response_aberrant"] = int(bad.sum())
+    df["ms_first_response_clean"] = df["ms_first_response"].where(~bad)
 
     # 7. Ordre chronologique
     df["start_time"] = pd.to_datetime(df["start_time"], errors="coerce", format="ISO8601")
@@ -125,14 +124,12 @@ def main():
     if args.nrows:
         tag += "_sample"
     proc = os.path.join(args.out_dir, "processed", tag)
-    pykt = os.path.join(args.out_dir, "pykt", tag, "assist2012")
     res = os.path.join("results", tag)
-    for d in (proc, pykt, res):
+    for d in (proc, res):
         os.makedirs(d, exist_ok=True)
 
     clean_path = os.path.join(proc, "assist2012_clean.csv")
     df.to_csv(clean_path, index=False)
-    df.to_csv(os.path.join(pykt, "2012-2013-data-with-predictions-4-final.csv"), index=False)
 
     report["final_success_rate"] = float(df["correct"].mean())
     report_path = os.path.join(res, "cleaning_report.json")
