@@ -78,7 +78,7 @@ sns.histplot(df["attempt_count"].clip(upper=10), discrete=True, ax=axes[0])
 axes[0].set(xlabel="Tentatives (≥10 regroupées)")
 sns.histplot(df["hint_count"].clip(upper=10), discrete=True, ax=axes[1])
 axes[1].set(xlabel="Indices demandés (≥10 regroupés)")
-sns.histplot(df["ms_first_response_clean"].dropna() / 1000, bins=80,
+sns.histplot(df.get("ms_first_response_clean", df["ms_first_response"]).dropna() / 1000, bins=80,
              log_scale=(True, False), ax=axes[2])
 axes[2].set(xlabel="Temps de 1re réponse (s, log)")
 fig.tight_layout(); fig.savefig(f"{FIG}/eda_behaviour.png", dpi=200)

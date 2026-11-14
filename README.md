@@ -39,33 +39,54 @@ report/            rapport LaTeX
 
 ## Pipeline données (lot 1)
 
+À exécuter sur Colab après `00_setup_colab.ipynb` (déjà fait : les résultats sont sur le Drive).
+
 ```bash
-# 1. Télécharger le dataset dans data/raw/
-pip install gdown
-gdown 1cU6Ft4R3hLqA7G1rIGArVfelSZvc6RxY -O data/raw/
-# décompresser si nécessaire -> data/raw/2012-2013-data-with-predictions-4-final.csv
+# 1. Nettoyage (lit directement le zip brut)
+python src/preprocessing/clean.py --raw data/raw/2012-2013-data-with-predictions-4-final.zip
+python src/preprocessing/clean.py --raw data/raw/2012-2013-data-with-predictions-4-final.zip --mastery-only
 
-# 2. Nettoyage (essai rapide puis complet)
-python src/preprocessing/clean.py --raw data/raw/2012-2013-data-with-predictions-4-final.csv --nrows 200000
-python src/preprocessing/clean.py --raw data/raw/2012-2013-data-with-predictions-4-final.csv
+# 2. Séquences + découpage par étudiant (pyKT : test 20 %, 5 folds, longueur max 200)
+python src/preprocessing/run_pykt_split.py --tag all
+python src/preprocessing/run_pykt_split.py --tag skillbuilder
 
-# 3. Prétraitement pyKT (séquences + split par étudiant : test 20 % + 5 folds)
-git clone https://github.com/pykt-team/pykt-toolkit.git
-# dans pykt-toolkit/examples/, pointer le chemin assist2012 vers data/pykt/assist2012/ puis :
-python data_preprocess.py --dataset_name=assist2012
-
-# 4. Export du même split pour pyBKT + contrôle d'alignement
-python src/preprocessing/pykt_to_pybkt.py
-
-# 5. EDA
-#    notebooks/01_eda.py
+# 3. Même découpage au format pyBKT + contrôle d'alignement
+python src/preprocessing/pykt_to_pybkt.py --tag all
+python src/preprocessing/pykt_to_pybkt.py --tag skillbuilder
 ```
+
+## Données disponibles (Drive `kt-project-data/`)
+
+| | all | skillbuilder |
+|---|---|---|
+| Élèves entraînement / test | 21 924 / 5 481 | 17 681 / 4 420 |
+| Interactions entraînement / test | 2 119 192 / 502 182 | 1 339 933 / 319 607 |
+| Compétences | 265 | 132 |
+| DKT / SAKT (pyKT) | `pykt/all/` | `pykt/skillbuilder/` |
+| BKT (pyBKT) | `pybkt/all/` | `pybkt/skillbuilder/` |
+
+- `pykt/<tag>/data_config.json` : configuration à passer à pyKT (clé `assist2012_all` ou `assist2012_skillbuilder`).
+- `pykt/<tag>/train_valid_sequences.csv`, `test_sequences.csv` : séquences pour DKT / SAKT.
+- `pybkt/<tag>/train_fold{k}.csv`, `valid_fold{k}.csv`, `train_full.csv`, `test.csv` : colonnes `order_id, user_id, skill_name, correct`.
+- Identifiants (élèves, compétences, questions) renumérotés par pyKT ; correspondance dans `pykt/<tag>/keyid2idx.json`.
+
+## Points d'attention pour l'évaluation (lot 2)
+
+1. **Interactions communes** : la découpe en séquences de 200 retire quelques interactions côté pyKT
+   (test : 11 pour `all`, 8 pour `skillbuilder`) qui restent côté pyBKT. Calculer les métriques
+   sur les interactions présentes dans les deux.
+2. **Compétence non vue** : version `skillbuilder`, la compétence 127 n'apparaît qu'en test
+   (1 interaction, 1 élève). L'exclure de l'évaluation pour **tous** les modèles.
+3. **Écart avec le benchmark pyKT** (2 541 201 interactions annoncées pour assist2012) : nous en avons
+   2 621 374, car nous conservons les interactions sans temps de réponse (non utilisé par DKT / SAKT).
+4. pyKT 0.0.38 : `read_data_from_csv` d'assist2012 est incompatible avec pandas ≥ 2 ; remplacé par
+   `write_data_txt` dans `run_pykt_split.py`.
 
 ## Règles de nettoyage
 
 Colonne `actions` jamais chargée ; `skill_id` non nul ; doublons supprimés ;
 `original == 1` ; `correct` binarisé (1 si = 1, sinon 0) ; temps de réponse ≤ 0
-ou > 1 h mis à NaN ; tri chronologique ; étudiants avec moins de 3 interactions retirés.
+ou > 1 h mis à NaN dans `ms_first_response_clean` (colonne d'origine conservée) ; tri chronologique ; étudiants avec moins de 3 interactions retirés.
 Option `--mastery-only` pour ne garder que les skill builders.
 
 ## Citation des données
