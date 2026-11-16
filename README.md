@@ -50,12 +50,23 @@ python src/preprocessing/clean.py --raw data/raw/2012-2013-data-with-predictions
 python src/preprocessing/run_pykt_split.py --tag all
 python src/preprocessing/run_pykt_split.py --tag skillbuilder
 
-# 3. Même découpage au format pyBKT + contrôle d'alignement
+# 3. Même découpage par élève pour les deux versions : skillbuilder reprend le rôle
+#    (test ou fold) de chaque élève dans all (revue du lot 1, point I1)
+python src/preprocessing/align_split.py --tag skillbuilder --ref all
+
+# 4. Même découpage au format pyBKT + contrôle d'alignement
 python src/preprocessing/pykt_to_pybkt.py --tag all
 python src/preprocessing/pykt_to_pybkt.py --tag skillbuilder
+
+# 5. Contrôles
+python src/checks/check_split_alignment.py   # doit afficher trois zéros
+python src/checks/check_drive_files.py       # liste les fichiers présents / manquants
+python src/checks/check_lot1_review.py       # doublons, types de problèmes, tentatives
 ```
 
 ## Données disponibles (Drive `kt-project-data/`)
+
+> Chiffres `skillbuilder` à mettre à jour après le réalignement sur `all` (point I1).
 
 | | all | skillbuilder |
 |---|---|---|
@@ -75,12 +86,27 @@ python src/preprocessing/pykt_to_pybkt.py --tag skillbuilder
 1. **Interactions communes** : la découpe en séquences de 200 retire quelques interactions côté pyKT
    (test : 11 pour `all`, 8 pour `skillbuilder`) qui restent côté pyBKT. Calculer les métriques
    sur les interactions présentes dans les deux.
-2. **Compétence non vue** : version `skillbuilder`, la compétence 127 n'apparaît qu'en test
-   (1 interaction, 1 élève). L'exclure de l'évaluation pour **tous** les modèles.
-3. **Écart avec le benchmark pyKT** (2 541 201 interactions annoncées pour assist2012) : nous en avons
-   2 621 374, car nous conservons les interactions sans temps de réponse (non utilisé par DKT / SAKT).
+2. **Compétence non vue** : version `skillbuilder`, avant réalignement, la compétence 127 n'apparaissait qu'en test
+   (1 interaction, 1 élève) ; à revérifier après le réalignement. L'exclure de l'évaluation pour **tous** les modèles.
+3. **Écart avec le benchmark pyKT** (2 541 201 interactions, 27 066 élèves annoncés pour assist2012,
+   contre 2 621 374 et 27 405 pour `all`). Notre version `all` n'est **pas identique** au benchmark ;
+   elle en diffère sur deux points qui jouent en sens opposés :
+   - pyKT supprime les interactions sans temps de réponse ; nous les conservons (temps non utilisé par DKT / SAKT) ;
+   - pyKT ne lit pas la colonne `original` et conserve donc le scaffolding ; nous le retirons (88 189 lignes).
 4. pyKT 0.0.38 : `read_data_from_csv` d'assist2012 est incompatible avec pandas ≥ 2 ; remplacé par
    `write_data_txt` dans `run_pykt_split.py`.
+
+## Règle sur les colonnes de comportement (fuite d'information)
+
+`correct` vaut 1 seulement si l'élève répond juste **au premier essai et sans aide**. Pour l'interaction
+en cours, `hint_count` (au moins 1 indice ⇒ `correct` = 0) et `attempt_count` (au moins 2 tentatives ⇒
+premier essai faux) **décrivent donc le résultat**. Ces colonnes, ainsi que l'affect estimé, ne peuvent être
+utilisées que pour les **interactions passées** (sous-populations, analyse d'erreurs, explicabilité).
+
+## Versions
+
+Python et paquets de Colab lors de la préparation : pandas 2.2.3, torch 2.14.1 ; pyKT 0.0.38, pyBKT 1.4.3
+(figés dans `requirements.txt`).
 
 ## Règles de nettoyage
 

@@ -1,6 +1,6 @@
-# Dépendances à installer sur Google Colab.
-# Colab fournit déjà : pandas, numpy, scipy, scikit-learn, torch,
-# matplotlib, seaborn, gdown. On n'installe que ce qui manque.
-pykt-toolkit
-pyBKT
-shap
+# Dépendances à installer sur Google Colab (versions figées : le contournement
+# décrit dans le README dépend de pyKT 0.0.38).
+# Colab fournit déjà : pandas, numpy, scipy, scikit-learn, torch, matplotlib, seaborn, gdown.
+pykt-toolkit==0.0.38
+pyBKT==1.4.3
+shap  # à figer : remplacer par shap==<version> donnée par `pip show shap` sur Colab
