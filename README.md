@@ -66,12 +66,13 @@ python src/checks/check_lot1_review.py       # doublons, types de problèmes, te
 
 ## Données disponibles (Drive `kt-project-data/`)
 
-> Chiffres `skillbuilder` à mettre à jour après le réalignement sur `all` (point I1).
+> Les deux versions partagent le **même découpage par élève** : chaque élève de `skillbuilder`
+> a le même rôle (test ou fold) que dans `all` (`align_split.py`, contrôle `check_split_alignment.py` = 0 / 0 / 0).
 
 | | all | skillbuilder |
 |---|---|---|
-| Élèves entraînement / test | 21 924 / 5 481 | 17 681 / 4 420 |
-| Interactions entraînement / test | 2 119 192 / 502 182 | 1 339 933 / 319 607 |
+| Élèves entraînement / test | 21 924 / 5 481 | 17 738 / 4 363 |
+| Interactions entraînement / test | 2 119 192 / 502 182 | 1 346 528 / 313 012 |
 | Compétences | 265 | 132 |
 | DKT / SAKT (pyKT) | `pykt/all/` | `pykt/skillbuilder/` |
 | BKT (pyBKT) | `pybkt/all/` | `pybkt/skillbuilder/` |
@@ -84,10 +85,11 @@ python src/checks/check_lot1_review.py       # doublons, types de problèmes, te
 ## Points d'attention pour l'évaluation (lot 2)
 
 1. **Interactions communes** : la découpe en séquences de 200 retire quelques interactions côté pyKT
-   (test : 11 pour `all`, 8 pour `skillbuilder`) qui restent côté pyBKT. Calculer les métriques
+   (test : 11 pour `all`, 13 pour `skillbuilder`) qui restent côté pyBKT. pyKT ne prédit pas non plus
+   la première interaction de chaque séquence ; le module d'évaluation (lot 2) fixe l'ensemble commun. Calculer les métriques
    sur les interactions présentes dans les deux.
-2. **Compétence non vue** : version `skillbuilder`, avant réalignement, la compétence 127 n'apparaissait qu'en test
-   (1 interaction, 1 élève) ; à revérifier après le réalignement. L'exclure de l'évaluation pour **tous** les modèles.
+2. **Compétences du test absentes de l'entraînement** : aucune dans les deux versions après l'alignement
+   (la compétence 127 de `skillbuilder` posait problème avec l'ancien découpage indépendant).
 3. **Écart avec le benchmark pyKT** (2 541 201 interactions, 27 066 élèves annoncés pour assist2012,
    contre 2 621 374 et 27 405 pour `all`). Notre version `all` n'est **pas identique** au benchmark ;
    elle en diffère sur deux points qui jouent en sens opposés :
@@ -95,6 +97,16 @@ python src/checks/check_lot1_review.py       # doublons, types de problèmes, te
    - pyKT ne lit pas la colonne `original` et conserve donc le scaffolding ; nous le retirons (88 189 lignes).
 4. pyKT 0.0.38 : `read_data_from_csv` d'assist2012 est incompatible avec pandas ≥ 2 ; remplacé par
    `write_data_txt` dans `run_pykt_split.py`.
+
+## Contrôles qualité (revue du lot 1)
+
+| Contrôle | all | skillbuilder | Décision |
+|---|---|---|---|
+| V1a : même `problem_log_id` sur plusieurs lignes | 0 | 0 | rien à faire |
+| V1b : même (élève, problème, début), log différent | 0 | 0 | rien à faire |
+| V2 : problèmes `open_response` | 773 (0,03 %), réussite 63 % | 0 | conservés (effet négligeable, pas notés systématiquement corrects) |
+| D1 : réussite si `attempt_count` ≥ 2 | ≈ 0 % | ≈ 0 % | règle ci-dessous |
+| D1 : interactions avec 0 tentative | 11 438 (réussite 4,2 %) | 7 682 (0 %) | conservées, documentées |
 
 ## Règle sur les colonnes de comportement (fuite d'information)
 
