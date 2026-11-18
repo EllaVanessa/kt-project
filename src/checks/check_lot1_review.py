@@ -22,7 +22,8 @@ for tag in ["all", "skillbuilder"]:                                   # les deux
     print("V1b même (élève, problème, début), log différent   :", n_b)
 
     # V2 : effectif et taux de réussite par type de problème
-    #      (open_response est toujours noté correct par la plateforme)
+    #      (la doc officielle dit open_response toujours noté correct ;
+    #       ici 63 % de réussite dans all, type absent de skillbuilder)
     print("V2  réussite par type de problème :")
     print(df.groupby("problem_type")["correct"].agg(["size", "mean"]).round(3).to_string())
 
