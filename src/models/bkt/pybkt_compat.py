@@ -6,11 +6,22 @@ modifier le paquet installé :
 1. scikit-learn >= 1.8 : à l'import, pyBKT appelle toutes les fonctions de sklearn dont
    le nom finit par _loss, _score ou _error avec des listes factices, et ne rattrape que
    TypeError. La fonction privée _log_loss lève AttributeError : l'import plante.
-   -> on convertit ces erreurs en TypeError le temps de l'import, puis on restaure sklearn.
+   -> on convertit ces erreurs en TypeError le temps de l'import, puis on
+      restaure sklearn.
 
-2. numpy >= 2.4 : EM_fit range la log-vraisemblance (un tableau 1x1) dans une case
-   numérique, ce que numpy refuse désormais ("setting an array element with a sequence").
+2. numpy >= 2.4, version pur Python seulement : EM_fit range la log-vraisemblance
+   (un tableau 1x1) dans une case numérique, ce que numpy refuse désormais.
    -> on enveloppe EM_fit.run pour qu'il renvoie un nombre au lieu du tableau 1x1.
+   La version compilée (C++), installée depuis les sources, n'a pas ce défaut et
+   n'est pas modifiée.
+
+Version compilée recommandée (environ 60 fois plus rapide), à installer une fois par
+session Colab, puis redémarrer la session :
+  pip install -q --no-build-isolation --no-binary pyBKT --force-reinstall --no-deps pyBKT==1.4.3
+Sans --no-build-isolation, la compilation échoue en silence et pip installe la version
+pur Python. Les deux versions ne donnent pas exactement les mêmes paramètres (seuil
+de convergence différent) : toute l'équipe doit utiliser la même. La ligne affichée à
+l'import indique laquelle est active.
 
 Usage (depuis la racine du dépôt) : from src.models.bkt.pybkt_compat import Model
 """
@@ -53,10 +64,15 @@ def _import_model():
 
 
 def _patch_em_fit():
-    """Fait renvoyer à EM_fit.run une log-vraisemblance scalaire (point 2)."""
+    """Fait renvoyer à EM_fit.run une log-vraisemblance scalaire (point 2).
+
+    Renvoie True si pyBKT tourne en version compilée (C++), False sinon.
+    """
     from pyBKT.fit import EM_fit
+    if not hasattr(EM_fit, "run"):              # version compilée : rien à corriger
+        return True
     if getattr(EM_fit.run, "_kt_patched", False):          # déjà corrigé : rien à faire
-        return
+        return False
     original_run = EM_fit.run
 
     def run(*args, **kwargs):
@@ -68,8 +84,10 @@ def _patch_em_fit():
 
     run._kt_patched = True
     EM_fit.run = run
+    return False
 
 
 Model = _import_model()
-_patch_em_fit()
-print(f"pyBKT prêt (numpy {np.__version__}, scikit-learn {sklearn.__version__})")
+COMPILED = _patch_em_fit()                                 # True : version C++ (rapide)
+print(f"pyBKT prêt ({'compilé C++' if COMPILED else 'pur Python, lent'} ; "
+      f"numpy {np.__version__}, scikit-learn {sklearn.__version__})")
