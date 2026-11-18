@@ -1,22 +1,75 @@
-# Test de l'environnement du Lot 2 : pyBKT s'entraîne et s'évalue sur les fichiers du Lot 1.
-# Réduit à 3 compétences : on vérifie que tout fonctionne, ce n'est pas encore l'entraînement.
-import time
+"""Import de pyBKT 1.4.3 compatible avec les versions récentes de scikit-learn et numpy.
 
-import pandas as pd
+pyBKT 1.4.3 (dernière version publiée) a deux incompatibilités, corrigées ici sans
+modifier le paquet installé :
 
-from src.models.bkt.pybkt_compat import Model                    # pyBKT corrigé (numpy / sklearn récents)
+1. scikit-learn >= 1.8 : à l'import, pyBKT appelle toutes les fonctions de sklearn dont
+   le nom finit par _loss, _score ou _error avec des listes factices, et ne rattrape que
+   TypeError. La fonction privée _log_loss lève AttributeError : l'import plante.
+   -> on convertit ces erreurs en TypeError le temps de l'import, puis on restaure sklearn.
 
-TAG = "skillbuilder"                                             # périmètre principal
-train = pd.read_csv(f"data/pybkt/{TAG}/train_fold0.csv")         # fold 0 : entraînement
-valid = pd.read_csv(f"data/pybkt/{TAG}/valid_fold0.csv")         # fold 0 : validation
-print("colonnes :", train.columns.tolist())                      # attendu : order_id, user_id, skill_name, correct
-print(f"entraînement : {len(train):,} lignes | validation : {len(valid):,} lignes")
+2. numpy >= 2.4 : EM_fit range la log-vraisemblance (un tableau 1x1) dans une case
+   numérique, ce que numpy refuse désormais ("setting an array element with a sequence").
+   -> on enveloppe EM_fit.run pour qu'il renvoie un nombre au lieu du tableau 1x1.
 
-# Les 3 compétences les plus fréquentes, en texte (pyBKT compare les noms comme des chaînes)
-top3 = train["skill_name"].value_counts().index[:3].astype(str).tolist()
+Usage (depuis la racine du dépôt) : from src.models.bkt.pybkt_compat import Model
+"""
+import re
 
-t0 = time.time()
-model = Model(seed=42, num_fits=1)                               # 1 seule initialisation pour le test
-model.fit(data=train, skills="|".join(top3))                     # pyBKT encadre lui-même par ^( )$
-auc = model.evaluate(data=valid, metric="auc")                   # évalué sur les mêmes 3 compétences
-print(f"compétences {top3} | AUC validation = {auc:.3f} | {time.time() - t0:.1f} s")
+import numpy as np
+import sklearn
+import sklearn.metrics as skm
+
+PATTERN = re.compile(r"_loss$|_score$|_error$")    # même filtre que pyBKT
+
+
+def _as_type_error(func):
+    """Enveloppe : toute erreur levée pendant le sondage de pyBKT devient TypeError."""
+    def wrapper(*args, **kwargs):
+        try:
+            return func(*args, **kwargs)
+        except TypeError:
+            raise
+        except Exception as exc:                    # ex. AttributeError de _log_loss
+            raise TypeError(str(exc)) from exc
+    return wrapper
+
+
+def _import_model():
+    """Importe pyBKT.models.Model en protégeant le sondage des métriques (point 1)."""
+    patched = []
+    for mod in (skm._regression, skm._classification):   # modules sondés par pyBKT
+        for name in dir(mod):
+            func = getattr(mod, name)
+            if PATTERN.search(name) and callable(func):
+                patched.append((mod, name, func))
+                setattr(mod, name, _as_type_error(func))
+    try:
+        from pyBKT.models import Model                     # le sondage a lieu ici
+    finally:
+        for mod, name, func in patched:                    # sklearn redevient intact
+            setattr(mod, name, func)
+    return Model
+
+
+def _patch_em_fit():
+    """Fait renvoyer à EM_fit.run une log-vraisemblance scalaire (point 2)."""
+    from pyBKT.fit import EM_fit
+    if getattr(EM_fit.run, "_kt_patched", False):          # déjà corrigé : rien à faire
+        return
+    original_run = EM_fit.run
+
+    def run(*args, **kwargs):
+        result = original_run(*args, **kwargs)
+        # tableau 1x1 -> nombre ; EM_fit appelle `run` par son nom global, donc ce
+        # remplacement est bien celui utilisé à chaque itération de l'algorithme EM
+        result["total_loglike"] = float(np.asarray(result["total_loglike"]).ravel()[0])
+        return result
+
+    run._kt_patched = True
+    EM_fit.run = run
+
+
+Model = _import_model()
+_patch_em_fit()
+print(f"pyBKT prêt (numpy {np.__version__}, scikit-learn {sklearn.__version__})")
