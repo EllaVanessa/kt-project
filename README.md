@@ -117,8 +117,22 @@ utilisées que pour les **interactions passées** (sous-populations, analyse d'e
 
 ## Versions
 
-Python et paquets de Colab lors de la préparation : pandas 2.2.3, torch 2.14.1 ; pyKT 0.0.38, pyBKT 1.4.3
-(figés dans `requirements.txt`).
+Environnement Colab de référence (novembre 2026) : Python 3.13, pandas 2.2.3, numpy 2.4.6,
+scikit-learn 1.6.1, torch 2.14.1 ; pyKT 0.0.38, pyBKT 1.4.3, shap 0.54.1 (figés dans `requirements.txt`).
+
+**pyBKT doit être installé en version compilée (C++)**, environ 60 fois plus rapide que la version
+pur Python installée par défaut ; les deux versions ne donnent pas exactement les mêmes paramètres.
+La cellule « 4. Installer les bibliothèques manquantes » du notebook 00 s'en charge :
+`pip install -q --no-build-isolation --no-binary pyBKT --force-reinstall --no-deps pyBKT==1.4.3`.
+pyBKT s'importe via `src/models/bkt/pybkt_compat.py`, qui corrige deux incompatibilités de
+pyBKT 1.4.3 (numpy ≥ 2.4, scikit-learn ≥ 1.8) ; la ligne affichée à l'import indique la version active.
+
+## Périmètres d'analyse
+
+- **Principal : `skillbuilder`** (« skill-builder dataset » du cahier de l'encadrant) : réglage des
+  hyperparamètres, tests statistiques, sous-populations, explicabilité.
+- **Robustesse et référence : `all`** : mêmes hyperparamètres que `skillbuilder` (sans fuite, car chaque
+  élève a le même rôle dans les deux versions), tableau principal et comparaison au benchmark pyKT.
 
 ## Règles de nettoyage
 

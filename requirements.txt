@@ -2,5 +2,5 @@
 # décrit dans le README dépend de pyKT 0.0.38).
 # Colab fournit déjà : pandas, numpy, scipy, scikit-learn, torch, matplotlib, seaborn, gdown.
 pykt-toolkit==0.0.38
-pyBKT==1.4.3
+pyBKT==1.4.3      # installer en version compilée : voir README, section « Versions »
 shap==0.54.1
