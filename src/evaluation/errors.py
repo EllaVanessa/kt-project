@@ -10,10 +10,10 @@ toutes les réussites) selon :
   - le contexte, connu avant l'interaction : premier essai sur la compétence, aucune
     interaction passée, réussite passée de l'élève, compétence dégénérée pour BKT ;
   - le déroulement de l'interaction, lu dans les données nettoyées : indice demandé, indice
-    final (qui donne la réponse), plusieurs tentatives, sous-question (scaffolding), temps de
-    première réponse. Ces variables ne sont PAS des entrées des modèles (règle D1) : elles
-    servent seulement à décrire les erreurs. Dans ASSISTments, demander de l'aide compte comme
-    un échec (correct = 0).
+    final (qui donne la réponse), plusieurs tentatives, temps de première réponse (valeurs
+    <= 0 ou > 1 h écartées). Ces variables ne sont PAS des entrées des modèles (règle D1) :
+    elles servent seulement à décrire les erreurs. Dans ASSISTments, demander de l'aide compte
+    comme un échec (correct = 0). Les sous-questions (scaffolding) ont été retirées au Lot 1.
 Remarque : BKT prédit p = P(L)(1 - slip) + (1 - P(L)) guess, donc toujours entre guess et
 1 - slip de la compétence ; ses erreurs très confiantes sont limitées par construction.
 
@@ -35,7 +35,9 @@ from src.evaluation.align import align, available_models            # noqa: E402
 from src.evaluation.subgroups import features                       # noqa: E402
 
 # Déroulement de l'interaction (données nettoyées du Lot 1) : description seulement
-DETAILS = ["hint_count", "bottom_hint", "attempt_count", "original", "ms_first_response_clean"]
+DETAILS = ["hint_count", "bottom_hint", "attempt_count"]
+TIME_COLS = ["ms_first_response_clean", "ms_first_response"]   # la première disponible est utilisée
+MAX_RESPONSE_MS = 60 * 60 * 1000                # au-delà d'1 h (ou <= 0) : temps jugé aberrant
 N_CASES = 20                                    # cas conservés par modèle et par type d'erreur
 
 
@@ -49,7 +51,13 @@ def interaction_details(tag, test):
     path = os.path.join("data", "processed", tag, "assist2012_clean.csv")
     available = pd.read_csv(path, nrows=0).columns
     details = [c for c in DETAILS if c in available]
-    clean = pd.read_csv(path, usecols=["user_id", "skill_id", "correct"] + details, low_memory=False)
+    time_col = next((c for c in TIME_COLS if c in available), None)
+    clean = pd.read_csv(path, usecols=["user_id", "skill_id", "correct"] + details
+                        + ([time_col] if time_col else []), low_memory=False)
+    if time_col:                                  # temps de première réponse, en secondes
+        t = clean.pop(time_col)
+        clean["temps_s"] = t.where((t > 0) & (t <= MAX_RESPONSE_MS)) / 1000
+        details.append("temps_s")
     ids = json.load(open(os.path.join("data", "pykt", tag, "keyid2idx.json")))
     uid_of = {int(float(k)): v for k, v in ids["uid"].items()}            # id d'origine -> id pyKT
     cid_of = {int(float(k)): v for k, v in ids["concepts"].items()}
@@ -79,10 +87,8 @@ def profile(d, details):
         out["indice_final"] = (d["bottom_hint"] == 1).mean()
     if "attempt_count" in details:
         out["plusieurs_tentatives"] = (d["attempt_count"] > 1).mean()
-    if "original" in details:
-        out["sous_question"] = (d["original"] == 0).mean()
-    if "ms_first_response_clean" in details:
-        out["temps_median_s"] = d["ms_first_response_clean"].median() / 1000
+    if "temps_s" in details:
+        out["temps_median_s"] = d["temps_s"].median()
     return out
 
 
