@@ -47,8 +47,12 @@ def skill_names(tag):
     orig_of = {int(float(k)): v for k, v in concepts.items()}       # id d'origine -> id pyKT
     clean["skill_id"] = clean["skill_id"].astype(float).astype(int)
     clean["pykt_id"] = clean["skill_id"].map(orig_of)
-    return clean.dropna(subset=["pykt_id"]).astype({"pykt_id": int}) \
-        .set_index("pykt_id")[["skill_id", "skill"]] \
+    clean = clean.dropna(subset=["pykt_id"]).astype({"pykt_id": int})
+    # Certaines compétences n'ont pas de nom dans les données brutes : on l'indique clairement
+    clean["skill"] = clean["skill"].astype("string").str.strip()
+    missing = clean["skill"].isna() | (clean["skill"] == "")
+    clean.loc[missing, "skill"] = "(sans nom, id " + clean.loc[missing, "skill_id"].astype(str) + ")"
+    return clean.set_index("pykt_id")[["skill_id", "skill"]] \
         .rename(columns={"skill_id": "skill_id_orig", "skill": "skill_name"})
 
 
@@ -144,6 +148,10 @@ def main():
         "beck_violations": int(df["beck_violation"].sum()),
         "corbett_anderson_bounds_ok": int(((df["guess"] < 0.3) & (df["slip"] < 0.1)).sum()),
         "unstable_across_folds": (int(df["unstable"].sum()) if "unstable" in df else None),
+        "unstable_by_status": ({s: int(df.loc[df["status"] == s, "unstable"].sum())
+                                for s in ["interprétable", "dégénérée", "rare"]}
+                               if "unstable" in df else None),
+        "spearman_guess_vs_slip": round(float(ok["guess"].corr(ok["slip"], method="spearman")), 3),
         "interpretable_medians": {p: round(float(ok[p].median()), 3) for p in PARAMS},
         "interpretable_iqr": {p: [round(float(ok[p].quantile(.25)), 3), round(float(ok[p].quantile(.75)), 3)]
                               for p in PARAMS},
@@ -159,7 +167,8 @@ def main():
     print(f"[{args.tag}] {len(df)} compétences | interprétables {b['interprétable']['skills']} "
           f"({b['interprétable']['train_share']:.1%} des interactions) | dégénérées "
           f"{b['dégénérée']['skills']} | rares {b['rare']['skills']} | instables entre folds "
-          f"{summary['unstable_across_folds']}")
+          f"{summary['unstable_across_folds']} (dont interprétables : "
+          f"{(summary['unstable_by_status'] or {}).get('interprétable')})")
     print("Médianes (interprétables) :", summary["interpretable_medians"])
     print("Sorties :", out_dir)
 
