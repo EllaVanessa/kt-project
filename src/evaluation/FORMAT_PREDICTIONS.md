@@ -39,13 +39,21 @@ results/<tag>/predictions/<modèle>_<split>.csv
 
 ```
 python src/evaluation/run_evaluation.py --tag skillbuilder
+python src/evaluation/subgroups.py --tag skillbuilder
+python src/evaluation/errors.py --tag skillbuilder
 ```
 
-Le script évalue tous les modèles qui ont un fichier `test`, sur les seules interactions
-prédites par tous : métriques par fold et moyenne ± écart-type, métriques du test avec
-intervalles de confiance à 95 % (bootstrap par élève), comparaisons deux à deux de l'AUC
-(bootstrap avec correction de Holm, et test de DeLong pour référence), courbes ROC.
-Sorties dans `results/<tag>/eval/`.
+Les scripts évaluent tous les modèles qui ont un fichier `test`, sur les seules interactions
+prédites par tous :
+- `run_evaluation.py` : métriques par fold et moyenne ± écart-type, tests appariés sur les
+  folds (t-test et Wilcoxon, Holm), métriques du test avec intervalles de confiance à 95 %
+  (bootstrap par élève), comparaisons deux à deux de l'AUC (bootstrap avec correction de Holm,
+  et test de DeLong pour référence), courbes ROC ;
+- `subgroups.py` : métriques par sous-population (démarrage à froid, rang de l'essai,
+  réussite passée…), par compétence, et calibration ;
+- `errors.py` : erreurs à forte confiance et profil des interactions concernées.
+
+Sorties dans `results/<tag>/eval/`. Dans le notebook du Lot 2, la section C lance les trois.
 
 ## Prédictions pyKT (Lot 3) : conversion automatique
 

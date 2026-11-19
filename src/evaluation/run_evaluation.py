@@ -2,14 +2,17 @@
 Lot 2 - Évaluation comparative commune (BKT, DKT, SAKT) sur des interactions alignées.
 
 Pour une version (<tag>) :
-  1. validation croisée : métriques par fold, puis moyenne ± écart-type ;
+  1. validation croisée : métriques par fold, puis moyenne ± écart-type ; comparaisons
+     deux à deux par tests appariés sur les folds (t-test et Wilcoxon, corrigés par Holm),
+     comme le demande le cahier des charges ;
   2. test : métriques, intervalles de confiance à 95 % (bootstrap par élève) ;
   3. comparaisons deux à deux sur le test : différence d'AUC, IC, p-valeur bootstrap
      corrigée par Holm (principal) et test de DeLong (secondaire) ;
   4. courbes ROC du test.
 
-Sorties : results/<tag>/eval/{metrics_folds, metrics_cv, metrics_test, comparisons_test}.csv,
-          coverage.json, roc_test.png
+Sorties : results/<tag>/eval/{metrics_folds, metrics_cv, comparisons_cv, metrics_test,
+          comparisons_test}.csv, coverage.json, roc_test.png
+          (comparisons_* seulement à partir de deux modèles)
 
 Usage (depuis la racine du dépôt) :
   python src/evaluation/run_evaluation.py --tag skillbuilder             # modèles disponibles
@@ -67,6 +70,26 @@ def evaluate_folds(tag, models, tv):
     return pd.DataFrame(rows), coverage
 
 
+def compare_folds(folds, models):
+    """Comparaisons deux à deux sur les folds : différence moyenne, t-test apparié, Wilcoxon, Holm."""
+    rows = []
+    for metric in ["auc", "accuracy", "log_loss"]:
+        wide = folds.pivot(index="fold", columns="model", values=metric)   # une ligne par fold
+        block = []
+        for i, a in enumerate(models):
+            for b in models[i + 1:]:
+                d = wide[a] - wide[b]
+                p_t, p_w = S.paired_folds(wide[a], wide[b])
+                block.append({"metric": metric, "model_a": a, "model_b": b, "n_folds": len(d),
+                              "diff_mean": d.mean(), "diff_std": d.std(),
+                              "p_ttest": p_t, "p_wilcoxon": p_w})
+        block = pd.DataFrame(block)
+        for col in ["p_ttest", "p_wilcoxon"]:                     # Holm au sein de chaque métrique
+            block[f"{col}_holm"] = S.holm(block[col].fillna(1.0))
+        rows.append(block)
+    return pd.concat(rows, ignore_index=True)
+
+
 def _splits(tag, model):
     """Splits disponibles pour un modèle."""
     d = os.path.join("results", tag, "predictions")
@@ -110,6 +133,9 @@ def main():
         cv.columns = [f"{a}_{b}" for a, b in cv.columns]
         cv.insert(0, "n_folds", folds.groupby("model").size())
         cv.reindex(models + [NAIVE]).to_csv(os.path.join(out_dir, "metrics_cv.csv"), float_format="%.6f")
+        if len(models) > 1:                                         # tests appariés sur les folds
+            comp_cv = compare_folds(folds, models)
+            comp_cv.to_csv(os.path.join(out_dir, "comparisons_cv.csv"), index=False, float_format="%.6g")
 
     # 2. Test : métriques et intervalles de confiance (bootstrap par élève)
     test, coverage["test"] = align(args.tag, models, "test")
@@ -155,6 +181,11 @@ def main():
             print(f"  {m:5} AUC {f['auc'].mean():.4f} ± {f['auc'].std():.4f} | "
                   f"accuracy {f['accuracy'].mean():.4f} ± {f['accuracy'].std():.4f} | "
                   f"log loss {f['log_loss'].mean():.4f} ± {f['log_loss'].std():.4f} | {len(f)} folds")
+        if len(models) > 1:
+            print("Comparaisons sur les folds (AUC, tests appariés, Holm) :")
+            for _, r in comp_cv[comp_cv["metric"] == "auc"].iterrows():
+                print(f"  {r['model_a']} - {r['model_b']} : {r['diff_mean']:+.4f} ± {r['diff_std']:.4f} | "
+                      f"p t apparié {r['p_ttest_holm']:.3g} | p Wilcoxon {r['p_wilcoxon_holm']:.3g}")
     print(f"Test ({len(test):,} interactions, {test['uid'].nunique():,} élèves, IC 95 % par élève) :")
     for _, r in metrics_test.iterrows():
         ci = (f"[{r['auc_ci_low']:.4f} ; {r['auc_ci_high']:.4f}]" if r["model"] != NAIVE

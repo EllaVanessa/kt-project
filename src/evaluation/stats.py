@@ -85,6 +85,23 @@ def bootstrap_pvalue(d):
     return float(min(1.0, max(p, 1 / len(d))))      # jamais 0 : borne par 1 / nombre de tirages
 
 
+# ---------- Tests appariés sur les folds (cahier des charges, § 6) ----------
+def paired_folds(x, y):
+    """t-test apparié et test de Wilcoxon sur les scores par fold de deux modèles.
+
+    Renvoie (p_ttest, p_wilcoxon), bilatérales. Deux limites à rappeler dans le rapport :
+      - avec 5 folds, le Wilcoxon exact ne descend pas sous 2 / 2**5 = 0,0625 ;
+      - les ensembles d'entraînement des folds se recouvrent : le t-test sous-estime
+        la variance (Dietterich, 1998). Le bootstrap par élève reste le test principal.
+    """
+    d = np.asarray(x, dtype=float) - np.asarray(y, dtype=float)
+    if np.allclose(d, 0):
+        return 1.0, 1.0                                 # modèles identiques sur chaque fold
+    p_t = float(sps.ttest_rel(x, y).pvalue) if np.std(d) > 0 else float("nan")
+    p_w = float(sps.wilcoxon(d, alternative="two-sided").pvalue)   # exact pour peu de folds
+    return p_t, p_w
+
+
 def holm(pvalues):
     """Correction de Holm pour comparaisons multiples (renvoie les p-valeurs ajustées)."""
     p = np.asarray(pvalues, dtype=float)

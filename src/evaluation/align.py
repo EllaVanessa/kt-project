@@ -8,8 +8,6 @@ compétence et la réponse observée de chaque interaction.
 """
 import os
 
-import pandas as pd
-
 from src.evaluation import predictions as P
 
 
