@@ -47,10 +47,34 @@ intervalles de confiance à 95 % (bootstrap par élève), comparaisons deux à d
 (bootstrap avec correction de Holm, et test de DeLong pour référence), courbes ROC.
 Sorties dans `results/<tag>/eval/`.
 
-## Remarque pour pyKT (Lot 3)
+## Prédictions pyKT (Lot 3) : conversion automatique
 
-Dans `test_sequences.csv` (et `train_valid_sequences.csv`), une séquence longue est découpée en
-morceaux consécutifs de 200 interactions ; pyKT ne prédit pas la première interaction de chaque
-morceau. Le morceau *j* d'un élève commence donc à `pos = 200 × j`, et la prédiction d'indice *i*
-dans ce morceau correspond à `pos = 200 × j + i` (*i* ≥ 1). Un utilitaire de conversion depuis
-les sorties de pyKT sera ajouté à `src/evaluation/`.
+`src/evaluation/pykt_convert.py` convertit la sortie de pyKT vers ce format, retrouve la
+clé `(uid, pos)` de chaque prédiction et vérifie tout contre les fichiers pyKT.
+
+**1. Obtenir la sortie de pyKT.** C'est le fichier écrit par
+`pykt.models.evaluate_model.evaluate(model, loader, model_name, save_path=...)`, une ligne par
+séquence, dans l'ordre du fichier de séquences :
+
+- **test** : avec `save_model=False`, `train_model` de pyKT l'écrit déjà dans le dossier de
+  sauvegarde (`<emb_type>_test_predictions.txt` et `<emb_type>_test_window_predictions.txt`) ;
+  sinon, appeler `evaluate(...)` avec `save_path` sur le meilleur modèle ;
+- **fold k** : appeler `evaluate(model, valid_loader, model_name, save_path=...)` avec le modèle
+  entraîné sur les 4 autres folds (pyKT ne l'écrit pas tout seul).
+
+**2. Convertir** (depuis la racine du dépôt) :
+
+```
+python src/evaluation/pykt_convert.py --tag skillbuilder --model dkt --split test  --pred-file <fichier>
+python src/evaluation/pykt_convert.py --tag skillbuilder --model dkt --split fold0 --pred-file <fichier>
+python src/evaluation/pykt_convert.py --tag skillbuilder --model dkt --split test  --pred-file <fichier> --window
+```
+
+`--window` : prédictions faites sur `test_window_sequences.csv` (fenêtres glissantes : seule la
+1re interaction de chaque élève n'est pas prédite). Sans `--window` : `test_sequences.csv`
+(morceaux de 200 : la 1re interaction de chaque morceau n'est pas prédite). Le choix relève du
+protocole du Lot 3 ; il doit être le même pour DKT et SAKT et être indiqué dans le rapport. La
+validation croisée utilise toujours les morceaux (`train_valid_sequences.csv`).
+
+En cas d'erreur (mauvais fichier de séquences, ordre des lignes modifié), le script s'arrête
+avec un message explicite au lieu d'écrire des prédictions mal alignées.
