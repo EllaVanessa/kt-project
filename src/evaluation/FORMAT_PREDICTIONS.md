@@ -35,6 +35,18 @@ results/<tag>/predictions/<modèle>_<split>.csv
 4. `predictions.check_against_pykt` vérifie que chaque `(uid, pos)` correspond bien à la même
    compétence et à la même réponse dans les fichiers pyKT : à lancer avant de livrer.
 
+## Lancer l'évaluation
+
+```
+python src/evaluation/run_evaluation.py --tag skillbuilder
+```
+
+Le script évalue tous les modèles qui ont un fichier `test`, sur les seules interactions
+prédites par tous : métriques par fold et moyenne ± écart-type, métriques du test avec
+intervalles de confiance à 95 % (bootstrap par élève), comparaisons deux à deux de l'AUC
+(bootstrap avec correction de Holm, et test de DeLong pour référence), courbes ROC.
+Sorties dans `results/<tag>/eval/`.
+
 ## Remarque pour pyKT (Lot 3)
 
 Dans `test_sequences.csv` (et `train_valid_sequences.csv`), une séquence longue est découpée en

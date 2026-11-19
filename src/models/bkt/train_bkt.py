@@ -132,7 +132,7 @@ def main():
     for split in args.splits:
         s = run_split(args.tag, split, args.num_fits, args.seed)
         print(f"[{args.tag} | {split}] {s['predicted_interactions']:,} interactions prédites "
-              f"(couverture {s['coverage_vs_pykt']:.4f}, compétences inconnues : "
+              f"(couverture {s['coverage_vs_pykt']:.6f}, interactions de compétences inconnues : "
               f"{s['unseen_skill_interactions']}) | AUC {s['auc_quick_check']:.4f} | "
               f"{s['fit_seconds']} s", flush=True)
 
