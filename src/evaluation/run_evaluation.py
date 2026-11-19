@@ -30,6 +30,7 @@ import numpy as np                                                  # noqa: E402
 import pandas as pd                                                 # noqa: E402
 from sklearn.metrics import roc_curve                               # noqa: E402
 
+from src.evaluation import predictions as P                         # noqa: E402
 from src.evaluation import stats as S                               # noqa: E402
 from src.evaluation.align import align, available_models            # noqa: E402
 from src.evaluation.metrics import scores                           # noqa: E402
@@ -37,8 +38,20 @@ from src.evaluation.metrics import scores                           # noqa: E402
 FOLDS = [f"fold{k}" for k in range(5)]
 
 
-def evaluate_folds(tag, models):
-    """Métriques par fold sur les interactions communes aux modèles."""
+NAIVE = "naif"                                                      # référence : prédiction constante
+
+
+def naive_scores(y, train_rate):
+    """Référence naïve : prédit pour tous le taux de réussite de l'entraînement.
+
+    AUC = 0,5 par construction ; l'accuracy est celle de la classe majoritaire, et la
+    log loss celle d'un modèle qui ne connaît que le taux de réussite moyen.
+    """
+    return scores(y, np.full(len(y), train_rate))
+
+
+def evaluate_folds(tag, models, tv):
+    """Métriques par fold sur les interactions communes aux modèles, plus la référence naïve."""
     rows, coverage = [], {}
     for split in FOLDS:
         if any(split not in _splits(tag, m) for m in models):
@@ -48,6 +61,9 @@ def evaluate_folds(tag, models):
         for m in models:
             rows.append({"model": m, "fold": split, "n": len(data),
                          **scores(data["y_true"], data[f"p_{m}"])})
+        rate = tv.loc[tv["fold"] != int(split[-1]), "y_true"].mean()   # taux des 4 autres folds
+        rows.append({"model": NAIVE, "fold": split, "n": len(data),
+                     **naive_scores(data["y_true"], rate)})
     return pd.DataFrame(rows), coverage
 
 
@@ -86,13 +102,14 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     # 1. Validation croisée
-    folds, coverage = evaluate_folds(args.tag, models)
+    tv = P.explode_pykt(args.tag, "train_valid.csv")[["fold", "y_true"]]   # pour la référence naïve
+    folds, coverage = evaluate_folds(args.tag, models, tv)
     if not folds.empty:
         folds.to_csv(os.path.join(out_dir, "metrics_folds.csv"), index=False, float_format="%.6f")
         cv = folds.groupby("model")[["auc", "accuracy", "log_loss"]].agg(["mean", "std"])
         cv.columns = [f"{a}_{b}" for a, b in cv.columns]
         cv.insert(0, "n_folds", folds.groupby("model").size())
-        cv.reindex(models).to_csv(os.path.join(out_dir, "metrics_cv.csv"), float_format="%.6f")
+        cv.reindex(models + [NAIVE]).to_csv(os.path.join(out_dir, "metrics_cv.csv"), float_format="%.6f")
 
     # 2. Test : métriques et intervalles de confiance (bootstrap par élève)
     test, coverage["test"] = align(args.tag, models, "test")
@@ -104,6 +121,9 @@ def main():
                      **{k: s[k] for k in s},
                      **{f"{k}_ci_low": ic[m][k][0] for k in s},
                      **{f"{k}_ci_high": ic[m][k][1] for k in s}})
+    rate = tv["y_true"].mean()                                      # taux de tout l'entraînement
+    rows.append({"model": NAIVE, "n": len(test), "n_students": test["uid"].nunique(),
+                 **naive_scores(test["y_true"], rate)})             # pas d'IC : constante
     metrics_test = pd.DataFrame(rows)
     metrics_test.to_csv(os.path.join(out_dir, "metrics_test.csv"), index=False, float_format="%.6f")
 
@@ -130,14 +150,16 @@ def main():
     pd.set_option("display.width", 140)
     if not folds.empty:
         print("Validation croisée (moyenne ± écart-type) :")
-        for m in models:
+        for m in models + [NAIVE]:
             f = folds[folds["model"] == m]
             print(f"  {m:5} AUC {f['auc'].mean():.4f} ± {f['auc'].std():.4f} | "
                   f"accuracy {f['accuracy'].mean():.4f} ± {f['accuracy'].std():.4f} | "
                   f"log loss {f['log_loss'].mean():.4f} ± {f['log_loss'].std():.4f} | {len(f)} folds")
     print(f"Test ({len(test):,} interactions, {test['uid'].nunique():,} élèves, IC 95 % par élève) :")
     for _, r in metrics_test.iterrows():
-        print(f"  {r['model']:5} AUC {r['auc']:.4f} [{r['auc_ci_low']:.4f} ; {r['auc_ci_high']:.4f}] | "
+        ci = (f"[{r['auc_ci_low']:.4f} ; {r['auc_ci_high']:.4f}]" if r["model"] != NAIVE
+              else "(référence constante)")
+        print(f"  {r['model']:5} AUC {r['auc']:.4f} {ci} | "
               f"accuracy {r['accuracy']:.4f} | log loss {r['log_loss']:.4f}")
     if len(models) > 1:
         print("Comparaisons (AUC, test) :")
