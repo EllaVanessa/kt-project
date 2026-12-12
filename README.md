@@ -1,23 +1,55 @@
 # Knowledge Tracing explicable — ASSISTments 2012
 
-PFS ENSA Marrakech — projet NAJAH-AI. Comparaison BKT / DKT / SAKT et explicabilité.
+PFS ENSA Marrakech — projet NAJAH-AI. Comparaison BKT / DKT / SAKT sur ASSISTments 2012
+et explicabilité des prédictions (SHAP, occlusion, attention).
+
+- **Rapport** (L6) : `Rapport_PFS_KT_v5_corrige.pdf` ; **présentation** (L7) : `Presentation_PFS_KT_v2.pdf`.
+- **Code** (L3, L5) : ce dépôt, branche `main` (les branches `lot2` à `lot4` sont fusionnées).
+- **Données et résultats** (L2, L4) : dossier Google Drive partagé
+  [`kt-project-data`](https://drive.google.com/drive/folders/1K1jGzzXX0AZ-j0dRd1E6pnZT1XeMtRy_).
+
+## Résultats principaux
+
+AUC-ROC sur le jeu de test (mêmes interactions pour les trois modèles), intervalle de confiance à 95 %
+par bootstrap par élève (1 000 tirages). Détail : rapport, chapitre 5, et `results/<tag>/eval/` sur le Drive.
+
+| Périmètre | BKT | DKT | SAKT | DKT − BKT | SAKT − BKT |
+|---|---|---|---|---|---|
+| `skillbuilder` (principal) | 0,6790 | **0,7157** | 0,6788 | +0,037 (p ≤ 0,003) | −0,0003 (p = 0,85) |
+| `all` | 0,6848 | **0,7331** | 0,7014 | +0,048 (p ≤ 0,003) | +0,017 (p ≤ 0,003) |
+
+Explicabilité (`skillbuilder`, 400 élèves du test, rapport chapitre 6) : le dernier exercice pèse 5,6 fois
+le poids uniforme selon SHAP sur DKT ; les exercices de même compétence portent 37 % de l'importance pour
+22 % de l'historique ; le sens de l'effet est celui attendu pour 95 % des exercices de même compétence ;
+SHAP (DKT) et l'attention (SAKT) convergent peu (Spearman médian 0,11 ; 32 % du top 5 en commun contre 23 % au hasard).
 
 ## Structure
 
 ```
-data/raw/          CSV brut (non versionné)
-data/processed/    données nettoyées (non versionné)
-data/pykt/         entrée et sorties du prétraitement pyKT (non versionné)
-data/pybkt/        split pyKT exporté au format pyBKT (non versionné)
-notebooks/         EDA et analyses
-src/preprocessing/ nettoyage, export pyBKT        (lot 1)
-src/models/        BKT (lot 2), DKT/SAKT (lot 3)
-src/evaluation/    module d'évaluation commun     (lot 2)
-src/xai/           explicabilité                  (lot 4)
-configs/           hyperparamètres
-results/           métriques, figures, rapports de contrôle
-report/            rapport LaTeX
+data/raw/          CSV brut (non versionné, sur le Drive)
+data/processed/    données nettoyées (non versionné, sur le Drive)
+data/pykt/         entrée et sorties du prétraitement pyKT (non versionné, sur le Drive)
+data/pybkt/        split pyKT exporté au format pyBKT (non versionné, sur le Drive)
+notebooks/         un notebook Colab par lot (00 à 04)
+src/preprocessing/ nettoyage, découpage, export pyBKT          (lot 1)
+src/checks/        contrôles automatiques                      (lot 1)
+src/models/        BKT (lot 2), DKT, SAKT, réglage, sauvegarde (lot 3)
+src/evaluation/    module d'évaluation commun                  (lot 2)
+src/xai/           explicabilité                               (lot 4)
+configs/, report/, results/   vides dans le dépôt : configurations, résultats et figures sont sur le Drive
 ```
+
+| Notebook | Contenu |
+|---|---|
+| `00_setup_colab.ipynb` | Montage du Drive, clonage du dépôt, installation des bibliothèques |
+| `01_lot1_preparation.ipynb` | Nettoyage, analyse exploratoire, découpage par élève |
+| `02_lot2_bkt_evaluation.ipynb` | BKT, analyse des paramètres, évaluation comparative |
+| `03_lot3_dkt_sakt.ipynb` | DKT, SAKT, réglage des hyperparamètres, sauvegarde des modèles |
+| `04_lot4_xai.ipynb` | Explications SHAP, occlusion et attention ; analyses RQ2 et RQ3 ; études de cas |
+
+Les notebooks 02 et 04 sont enregistrés sans sorties : leurs résultats (tableaux, figures) sont dans
+`results/` sur le Drive. Certains notebooks récupèrent encore le code depuis les branches `lot2` à `lot4`,
+qui sont donc conservées.
 
 ## Organisation
 
@@ -63,6 +95,68 @@ python src/checks/check_split_alignment.py   # doit afficher trois zéros
 python src/checks/check_drive_files.py       # liste les fichiers présents / manquants
 python src/checks/check_lot1_review.py       # doublons, types de problèmes, tentatives
 ```
+
+## BKT et évaluation (lot 2)
+
+```bash
+python src/models/bkt/train_bkt.py --tag skillbuilder        # 5 folds + test
+python src/models/bkt/train_bkt.py --tag all
+python src/models/bkt/analyze_params.py --tag skillbuilder   # compétences interprétables / dégénérées / rares
+python src/models/bkt/analyze_params.py --tag all
+```
+
+BKT standard (pyBKT compilé) : un modèle par compétence, 5 initialisations, graine 42.
+Sorties : `results/<tag>/predictions/bkt_<split>.csv` et `results/<tag>/bkt/`.
+
+Évaluation commune des trois modèles, une fois leurs prédictions écrites :
+
+```bash
+python src/evaluation/run_evaluation.py --tag skillbuilder   # métriques, IC bootstrap, tests (Holm)
+python src/evaluation/subgroups.py --tag skillbuilder        # AUC par sous-population
+python src/evaluation/errors.py --tag skillbuilder           # erreurs à forte confiance
+# idem avec --tag all
+```
+
+Sorties : `results/<tag>/eval/`. Format des prédictions : `src/evaluation/FORMAT_PREDICTIONS.md`.
+
+## DKT et SAKT (lot 3)
+
+Implémentations de pyKT 0.0.38, niveau compétence, longueur maximale 200, Adam, arrêt anticipé sur le fold 0,
+graine 42. Configuration initiale des scripts : embedding 200, dropout 0,2, lr 10⁻³ (8 têtes pour SAKT).
+
+```bash
+# Réglage sur skillbuilder (6 configurations par modèle ; entraînement folds 1-4, validation fold 0)
+python src/models/tune.py --model dkt
+python src/models/tune.py --model sakt
+
+# Configurations retenues sur skillbuilder
+python src/models/dkt/train_dkt.py  --tag skillbuilder --emb-size 100
+python src/models/sakt/train_sakt.py --tag skillbuilder --emb-size 256
+
+# all : configuration initiale conservée (gain du réglage < 0,002 d'AUC)
+python src/models/dkt/train_dkt.py  --tag all
+python src/models/sakt/train_sakt.py --tag all
+
+# Modèles sauvegardés et poids d'attention pour le lot 4
+python src/models/save_best_models.py
+python src/models/extract_sakt_attention.py
+```
+
+Sorties : `results/<tag>/predictions/{dkt,sakt}_<split>.csv` et `results/skillbuilder/{dkt,sakt}/best_model/`.
+
+## Explicabilité (lot 4)
+
+```bash
+python src/xai/check_models.py --tag skillbuilder            # les modèles sauvegardés retrouvent l'AUC du lot 3
+python src/xai/run_xai.py --tag skillbuilder --n-targets 20  # essai rapide
+python src/xai/run_xai.py --tag skillbuilder                 # 400 élèves + 4 élèves types (86 min sur CPU)
+python src/xai/analyze.py --tag skillbuilder                 # récence, compétence, signe, RQ2, RQ3
+python src/xai/cases.py --tag skillbuilder                   # fiches des études de cas
+```
+
+Méthodes : SHAP par permutation (`shap.PermutationExplainer`, additivité vérifiée à 10⁻¹⁵ près, double
+précision), occlusion et poids d'attention de SAKT. Détails : `src/xai/README.md`.
+Sorties : `results/skillbuilder/xai/` (`targets.csv`, `attributions.csv`, `analysis/`, `figures/`).
 
 ## Données disponibles (Drive `kt-project-data/`)
 
@@ -115,6 +209,20 @@ en cours, `hint_count` (au moins 1 indice ⇒ `correct` = 0) et `attempt_count` 
 premier essai faux) **décrivent donc le résultat**. Ces colonnes, ainsi que l'affect estimé, ne peuvent être
 utilisées que pour les **interactions passées** (sous-populations, analyse d'erreurs, explicabilité).
 
+## Périmètres d'analyse
+
+- **Principal : `skillbuilder`** (« skill-builder dataset » du cahier de l'encadrant) : réglage des
+  hyperparamètres, tests statistiques, sous-populations, explicabilité.
+- **Robustesse et référence : `all`** : même découpage par élève que `skillbuilder` ; DKT et SAKT y gardent
+  la configuration initiale (le réglage sur `skillbuilder` n'apporte que moins de 0,002 d'AUC) ; comparaison au benchmark pyKT.
+
+## Règles de nettoyage
+
+Colonne `actions` jamais chargée ; `skill_id` non nul ; doublons supprimés ;
+`original == 1` ; `correct` binarisé (1 si = 1, sinon 0) ; temps de réponse ≤ 0
+ou > 1 h mis à NaN dans `ms_first_response_clean` (colonne d'origine conservée) ; tri chronologique ; étudiants avec moins de 3 interactions retirés.
+Option `--mastery-only` pour ne garder que les skill builders.
+
 ## Versions
 
 Environnement Colab de référence (novembre 2026) : Python 3.13, pandas 2.2.3, numpy 2.4.6,
@@ -126,20 +234,6 @@ La cellule « 4. Installer les bibliothèques manquantes » du notebook 00 s'en 
 `pip install -q --no-build-isolation --no-binary pyBKT --force-reinstall --no-deps pyBKT==1.4.3`.
 pyBKT s'importe via `src/models/bkt/pybkt_compat.py`, qui corrige deux incompatibilités de
 pyBKT 1.4.3 (numpy ≥ 2.4, scikit-learn ≥ 1.8) ; la ligne affichée à l'import indique la version active.
-
-## Périmètres d'analyse
-
-- **Principal : `skillbuilder`** (« skill-builder dataset » du cahier de l'encadrant) : réglage des
-  hyperparamètres, tests statistiques, sous-populations, explicabilité.
-- **Robustesse et référence : `all`** : mêmes hyperparamètres que `skillbuilder` (sans fuite, car chaque
-  élève a le même rôle dans les deux versions), tableau principal et comparaison au benchmark pyKT.
-
-## Règles de nettoyage
-
-Colonne `actions` jamais chargée ; `skill_id` non nul ; doublons supprimés ;
-`original == 1` ; `correct` binarisé (1 si = 1, sinon 0) ; temps de réponse ≤ 0
-ou > 1 h mis à NaN dans `ms_first_response_clean` (colonne d'origine conservée) ; tri chronologique ; étudiants avec moins de 3 interactions retirés.
-Option `--mastery-only` pour ne garder que les skill builders.
 
 ## Citation des données
 
